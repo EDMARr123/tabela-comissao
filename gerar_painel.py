@@ -75,7 +75,9 @@ def gerar_html(d):
     border-radius: 8px; padding: 6px 8px; background: #FFFBEA; }}
   .destaque {{ color: var(--good); font-weight: 800; }}
   .vazio {{ color: var(--ink-faint); font-weight: 600; }}
-  .cat {{ display: block; font-size: 11px; font-weight: 600; color: var(--ink-faint); }}
+  .barra select {{ background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 14px; padding: 10px 12px; font-weight: 700; }}
+  tr.grupo td {{ background: #17325C; color: #fff; text-align: left; font-size: 14px; font-weight: 800; padding: 10px 12px; }}
+  tr.grupo td span {{ font-weight: 600; opacity: .85; margin-left: 8px; font-size: 12.5px; }}
   td input.mudou {{ background: #E8F0FF; border-color: var(--accent); }}
   .neg {{ color: var(--bad); }}
   footer {{ text-align: center; margin-top: 24px; font-size: 11.5px; color: var(--ink-faint); }}
@@ -90,9 +92,10 @@ def gerar_html(d):
     <p>Para o supervisor: coloque a margem ideal e veja a conta corrente de cada caixa. Toque no cabeçalho para reordenar.</p>
   </header>
 
-  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A margem já vem estimada pela categoria (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%, laticínios 12%, vegetais 15%, pururuca 20%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
+  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A tabela vem separada por departamento e a margem já vem estimada por departamento (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%, laticínios 12%, vegetais 15%, pururuca 20%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
 
   <div class="barra">
+    <select id="depto" aria-label="Departamento"><option value="">Todos os departamentos</option></select>
     <input type="text" id="busca" placeholder="Buscar por código ou produto...">
     <span class="todos">Margem para os filtrados <input type="text" id="todos" inputmode="decimal" placeholder="ex.: 12"> %
       <button class="btn" id="aplicar" type="button">Aplicar</button></span>
@@ -124,7 +127,9 @@ const DADOS = {dados_json};
 const CHAVE = "tabela-cc:margens:v2";  // só as margens que o supervisor trocou
 let margens = {{}};
 try {{ margens = JSON.parse(localStorage.getItem(CHAVE) || "{{}}") || {{}}; }} catch (e) {{ margens = {{}}; }}
-let ordem = {{ col: "cc_caixa", dir: -1 }};
+/* 05/12 (Edmar): separado por departamento; dentro de cada um, em ordem do produto (clique no cabeçalho para trocar) */
+const ORDEM_DEPTOS = ["Corte de frango", "Industrializado", "Suíno", "Bovino", "Batata", "Laticínios", "Vegetais e alho", "Pururuca", "Outros"];
+let ordem = {{ col: "produto", dir: 1 }};
 
 function fmtNum(v, c) {{ return Number(v).toLocaleString("pt-BR", {{ minimumFractionDigits: c, maximumFractionDigits: c }}); }}
 function fmtMoeda(v) {{ return (v < 0 ? "−" : "") + "R$ " + fmtNum(Math.abs(v), 2); }}
@@ -139,8 +144,8 @@ function textoCC(v) {{ return v === null ? "—" : fmtMoeda(v); }}
 function classeCC(v) {{ return v === null ? "vazio" : v < 0 ? "destaque neg" : "destaque"; }}
 
 function filtrados() {{
-  const termo = normalizar(document.getElementById("busca").value.trim());
-  return DADOS.filter(p => !termo || normalizar(p.produto).includes(termo) || String(p.codigo).includes(termo) || normalizar(p.categoria).includes(termo));
+  const termo = normalizar(document.getElementById("busca").value.trim()), dep = document.getElementById("depto").value;
+  return DADOS.filter(p => (!dep || p.categoria === dep) && ( !termo || normalizar(p.produto).includes(termo) || String(p.codigo).includes(termo) || normalizar(p.categoria).includes(termo)));
 }}
 
 function renderizar() {{
@@ -154,16 +159,22 @@ function renderizar() {{
     return (va - vb) * ordem.dir;
   }});
   document.getElementById("contagem").textContent = linhas.length + " produto(s)";
-  document.getElementById("corpo").innerHTML = linhas.map(p => {{
-    const m = margem(p), v = cc(p);
-    return `<tr>
+  const grupos = {{}};
+  linhas.forEach(p => {{ (grupos[p.categoria] = grupos[p.categoria] || []).push(p); }});
+  const pos = n => {{ const k = ORDEM_DEPTOS.indexOf(n); return k < 0 ? 99 : k; }};
+  document.getElementById("corpo").innerHTML = Object.keys(grupos).sort((a, b) => pos(a) - pos(b)).map(n => {{
+    const ps = grupos[n], mp = ps[0].margem_padrao;
+    return `<tr class="grupo"><td colspan="6">${{n}}<span>${{ps.length}} produto(s)${{typeof mp === "number" ? " · margem estimada " + fmtNum(mp, 0) + "%" : ""}}</span></td></tr>` + ps.map(p => {{
+      const m = margem(p), v = cc(p);
+      return `<tr>
       <td>${{p.codigo}}</td>
-      <td>${{p.produto}}<span class="cat">${{p.categoria}}</span></td>
+      <td>${{p.produto}}</td>
       <td>${{fmtNum(p.peso_caixa, 2)}} kg</td>
       <td>${{fmtMoeda(p.preco_quilo)}}</td>
       <td><input class="${{mudou(p) ? "mudou" : ""}}" data-cod="${{p.codigo}}" inputmode="decimal" placeholder="%" value="${{m === null ? "" : fmtNum(m, 2)}}" aria-label="Margem ideal de ${{p.produto}}"> %</td>
       <td class="${{classeCC(v)}}" data-cc="${{p.codigo}}">${{textoCC(v)}}</td>
     </tr>`;
+    }}).join("");
   }}).join("");
   document.querySelectorAll("thead th").forEach(th => {{
     const base = th.textContent.replace(/\\s*[▲▼]\\s*$/, "");
@@ -182,6 +193,9 @@ document.getElementById("corpo").addEventListener("input", e => {{
   td.textContent = textoCC(val); td.className = classeCC(val);
 }});
 document.getElementById("busca").addEventListener("input", renderizar);
+(() => {{ const sel = document.getElementById("depto"), tem = new Set(DADOS.map(p => p.categoria));
+  ORDEM_DEPTOS.filter(n => tem.has(n)).forEach(n => sel.append(new Option(n, n)));
+  sel.addEventListener("change", renderizar); }})();
 document.getElementById("aplicar").addEventListener("click", () => {{
   const v = lerPct(document.getElementById("todos").value); if (v === null) return;
   filtrados().forEach(p => {{ margens[p.codigo] = v; }}); salvar(); renderizar();
