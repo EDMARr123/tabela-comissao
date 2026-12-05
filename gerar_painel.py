@@ -13,6 +13,8 @@ import datetime
 import json
 import os
 
+import categorias
+
 PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
 CAMINHO_DADOS = os.path.join(PASTA_BASE, "dados_cc.json")
 SAIDAS = [os.path.join(PASTA_BASE, "painel.html"), os.path.join(PASTA_BASE, "index.html")]
@@ -20,6 +22,9 @@ SAIDAS = [os.path.join(PASTA_BASE, "painel.html"), os.path.join(PASTA_BASE, "ind
 
 def gerar_html(d):
     gerado = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+    for p in d["produtos"]:  # margem estimada por categoria (o supervisor pode trocar)
+        p["categoria"] = categorias.categoria(p["produto"])
+        p["margem_padrao"] = categorias.margem(p["categoria"])
     dados_json = json.dumps(d["produtos"], ensure_ascii=False)
     fonte = f'Preço do quilo: 1ª faixa ({d["faixa"]}) do Relatório de Preço por Produto/Região · {d["regiao"]} · emitido em {d["emitido"]}'
 
@@ -70,6 +75,8 @@ def gerar_html(d):
     border-radius: 8px; padding: 6px 8px; background: #FFFBEA; }}
   .destaque {{ color: var(--good); font-weight: 800; }}
   .vazio {{ color: var(--ink-faint); font-weight: 600; }}
+  .cat {{ display: block; font-size: 11px; font-weight: 600; color: var(--ink-faint); }}
+  td input.mudou {{ background: #E8F0FF; border-color: var(--accent); }}
   .neg {{ color: var(--bad); }}
   footer {{ text-align: center; margin-top: 24px; font-size: 11.5px; color: var(--ink-faint); }}
   .aviso {{ background: #FFF6E5; border: 1px solid #F0C766; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
@@ -83,13 +90,13 @@ def gerar_html(d):
     <p>Para o supervisor: coloque a margem ideal e veja a conta corrente de cada caixa. Toque no cabeçalho para reordenar.</p>
   </header>
 
-  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A margem que você digita fica salva só neste aparelho.</div>
+  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A margem já vem estimada pela categoria (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
 
   <div class="barra">
     <input type="text" id="busca" placeholder="Buscar por código ou produto...">
     <span class="todos">Margem para os filtrados <input type="text" id="todos" inputmode="decimal" placeholder="ex.: 12"> %
       <button class="btn" id="aplicar" type="button">Aplicar</button></span>
-    <button class="btn" id="limpar" type="button">Limpar margens</button>
+    <button class="btn" id="limpar" type="button">Voltar às margens estimadas</button>
     <span class="contagem" id="contagem"></span>
   </div>
 
@@ -114,7 +121,7 @@ def gerar_html(d):
 
 <script>
 const DADOS = {dados_json};
-const CHAVE = "tabela-cc:margens:v1";
+const CHAVE = "tabela-cc:margens:v2";  // só as margens que o supervisor trocou
 let margens = {{}};
 try {{ margens = JSON.parse(localStorage.getItem(CHAVE) || "{{}}") || {{}}; }} catch (e) {{ margens = {{}}; }}
 let ordem = {{ col: "cc_caixa", dir: -1 }};
@@ -124,7 +131,8 @@ function fmtMoeda(v) {{ return (v < 0 ? "−" : "") + "R$ " + fmtNum(Math.abs(v)
 function lerPct(s) {{ s = String(s).replace(/[%\\s]/g, "").replace(",", "."); const v = parseFloat(s); return isFinite(v) ? v : null; }}
 function normalizar(s) {{ return String(s).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase(); }}
 function salvar() {{ try {{ localStorage.setItem(CHAVE, JSON.stringify(margens)); }} catch (e) {{}} }}
-function margem(p) {{ const m = margens[p.codigo]; return typeof m === "number" ? m : null; }}
+function mudou(p) {{ return typeof margens[p.codigo] === "number"; }}
+function margem(p) {{ if (mudou(p)) return margens[p.codigo]; return typeof p.margem_padrao === "number" ? p.margem_padrao : null; }}
 function cc(p) {{ const m = margem(p); return m === null ? null : p.preco_quilo * (m / 100) * p.peso_caixa; }}
 function valor(p, col) {{ if (col === "margem") return margem(p); if (col === "cc_caixa") return cc(p); return p[col]; }}
 function textoCC(v) {{ return v === null ? "—" : fmtMoeda(v); }}
@@ -132,7 +140,7 @@ function classeCC(v) {{ return v === null ? "vazio" : v < 0 ? "destaque neg" : "
 
 function filtrados() {{
   const termo = normalizar(document.getElementById("busca").value.trim());
-  return DADOS.filter(p => !termo || normalizar(p.produto).includes(termo) || String(p.codigo).includes(termo));
+  return DADOS.filter(p => !termo || normalizar(p.produto).includes(termo) || String(p.codigo).includes(termo) || normalizar(p.categoria).includes(termo));
 }}
 
 function renderizar() {{
@@ -150,10 +158,10 @@ function renderizar() {{
     const m = margem(p), v = cc(p);
     return `<tr>
       <td>${{p.codigo}}</td>
-      <td>${{p.produto}}</td>
+      <td>${{p.produto}}<span class="cat">${{p.categoria}}</span></td>
       <td>${{fmtNum(p.peso_caixa, 2)}} kg</td>
       <td>${{fmtMoeda(p.preco_quilo)}}</td>
-      <td><input data-cod="${{p.codigo}}" inputmode="decimal" placeholder="%" value="${{m === null ? "" : fmtNum(m, 2)}}" aria-label="Margem ideal de ${{p.produto}}"> %</td>
+      <td><input class="${{mudou(p) ? "mudou" : ""}}" data-cod="${{p.codigo}}" inputmode="decimal" placeholder="%" value="${{m === null ? "" : fmtNum(m, 2)}}" aria-label="Margem ideal de ${{p.produto}}"> %</td>
       <td class="${{classeCC(v)}}" data-cc="${{p.codigo}}">${{textoCC(v)}}</td>
     </tr>`;
   }}).join("");
@@ -167,8 +175,9 @@ function renderizar() {{
 document.getElementById("corpo").addEventListener("input", e => {{
   const inp = e.target.closest("input[data-cod]"); if (!inp) return;
   const cod = inp.dataset.cod, v = lerPct(inp.value);
-  if (v === null) delete margens[cod]; else margens[cod] = v;
-  salvar();
+  const p0 = DADOS.find(x => String(x.codigo) === cod);
+  if (v === null || v === p0.margem_padrao) delete margens[cod]; else margens[cod] = v;
+  salvar(); inp.classList.toggle("mudou", cod in margens);
   const p = DADOS.find(x => String(x.codigo) === cod), td = document.querySelector(`td[data-cc="${{cod}}"]`), val = cc(p);
   td.textContent = textoCC(val); td.className = classeCC(val);
 }});
@@ -178,7 +187,7 @@ document.getElementById("aplicar").addEventListener("click", () => {{
   filtrados().forEach(p => {{ margens[p.codigo] = v; }}); salvar(); renderizar();
 }});
 document.getElementById("limpar").addEventListener("click", () => {{
-  if (!confirm("Apagar todas as margens digitadas neste aparelho?")) return;
+  if (!confirm("Voltar todas as margens para a estimativa por categoria?")) return;
   margens = {{}}; salvar(); renderizar();
 }});
 document.querySelectorAll("thead th").forEach(th => {{
