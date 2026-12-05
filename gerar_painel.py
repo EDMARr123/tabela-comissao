@@ -129,9 +129,9 @@ const DADOS = {dados_json};
 const CHAVE = "tabela-cc:margens:v2";  // só as margens que o supervisor trocou
 let margens = {{}};
 try {{ margens = JSON.parse(localStorage.getItem(CHAVE) || "{{}}") || {{}}; }} catch (e) {{ margens = {{}}; }}
-/* 05/12 (Edmar): separado por departamento; dentro de cada um, em ordem do produto (clique no cabeçalho para trocar) */
+/* 05/12 (Edmar): separado por departamento; dentro de cada um, da maior conta corrente para a menor */
 const ORDEM_DEPTOS = ["Corte de frango", "Industrializado", "Suíno", "Bovino", "Batata", "Laticínios", "Vegetais e alho", "Pururuca", "Outros"];
-let ordem = {{ col: "produto", dir: 1 }};
+let ordem = {{ col: "cc_caixa", dir: -1 }};  // dentro de cada departamento: maior conta corrente primeiro
 
 function fmtNum(v, c) {{ return Number(v).toLocaleString("pt-BR", {{ minimumFractionDigits: c, maximumFractionDigits: c }}); }}
 function fmtMoeda(v) {{ return (v < 0 ? "−" : "") + "R$ " + fmtNum(Math.abs(v), 2); }}
