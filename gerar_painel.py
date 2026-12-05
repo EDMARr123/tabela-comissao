@@ -90,7 +90,7 @@ def gerar_html(d):
     <p>Para o supervisor: coloque a margem ideal e veja a conta corrente de cada caixa. Toque no cabeçalho para reordenar.</p>
   </header>
 
-  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A margem já vem estimada pela categoria (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
+  <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A margem já vem estimada pela categoria (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%, laticínios 12%, vegetais 15%, pururuca 20%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
 
   <div class="barra">
     <input type="text" id="busca" placeholder="Buscar por código ou produto...">
