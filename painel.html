@@ -43,7 +43,9 @@
   tbody tr:last-child td { border-bottom: none; }
   td input { width: 84px; text-align: right; font: inherit; font-weight: 700; border: 1px solid var(--border);
     border-radius: 8px; padding: 6px 8px; background: #FFFBEA; }
-  .destaque { color: var(--good); font-weight: 800; }
+  .destaque { color: var(--ink); font-weight: 800; }
+  .destaque.top { color: var(--good); }
+  .destaque.bot { color: var(--bad); }
   .vazio { color: var(--ink-faint); font-weight: 600; }
   .barra select { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 14px; padding: 10px 12px; font-weight: 700; }
   tr.grupo td { background: #17325C; color: #fff; text-align: left; font-size: 14px; font-weight: 800; padding: 10px 12px; }
@@ -59,7 +61,7 @@
 <div class="wrap">
   <header>
     <h1>Tabela Conta Corrente</h1>
-    <p>Para o supervisor: coloque a margem ideal e veja a conta corrente de cada caixa. Toque no cabeçalho para reordenar.</p>
+    <p>Para o supervisor: coloque a margem ideal e veja a conta corrente de cada caixa. Em cada departamento: as 5 caixas que mais deixam conta corrente em verde, as 3 que menos deixam em vermelho. Toque no cabeçalho para reordenar.</p>
   </header>
 
   <div class="aviso">Conta corrente da caixa = preço do quilo (1ª faixa) × margem ideal × peso da caixa. A tabela vem separada por departamento e a margem já vem estimada por departamento (frango 10%, batata 13%, industrializado 18%, bovino 6%, suíno 10%, laticínios 12%, vegetais 15%, pururuca 20%); troque se quiser. O que você troca fica salvo só neste aparelho e aparece em azul.</div>
@@ -89,7 +91,7 @@
     </table>
   </div>
 
-  <footer>Preço do quilo: 1ª faixa (Valor 1) do Relatório de Preço por Produto/Região · Goiás Capital · emitido em 05/12/2026 · gerado em 05/12/2026 17:38</footer>
+  <footer>Preço do quilo: 1ª faixa (Valor 1) do Relatório de Preço por Produto/Região · Goiás Capital · emitido em 05/12/2026 · gerado em 05/12/2026 17:57</footer>
 </div>
 
 <script>
@@ -111,7 +113,20 @@ function margem(p) { if (mudou(p)) return margens[p.codigo]; return typeof p.mar
 function cc(p) { const m = margem(p); return m === null ? null : p.preco_quilo * (m / 100) * p.peso_caixa; }
 function valor(p, col) { if (col === "margem") return margem(p); if (col === "cc_caixa") return cc(p); return p[col]; }
 function textoCC(v) { return v === null ? "—" : fmtMoeda(v); }
-function classeCC(v) { return v === null ? "vazio" : v < 0 ? "destaque neg" : "destaque"; }
+/* 05/12 (Edmar): em cada departamento, as 5 caixas que mais deixam conta corrente em verde e as 3 que menos deixam
+   em vermelho; o resto em preto. Recalcula quando a margem muda. */
+let RANK = {};
+function calcularRank() {
+  RANK = {};
+  const g = {};
+  DADOS.forEach(p => { const v = cc(p); if (v !== null) (g[p.categoria] = g[p.categoria] || []).push([p.codigo, v]); });
+  Object.values(g).forEach(xs => {
+    xs.sort((a, b) => b[1] - a[1]);
+    xs.slice(0, 5).forEach(([c]) => { RANK[c] = "top"; });
+    xs.slice(5).slice(-3).forEach(([c]) => { RANK[c] = "bot"; });
+  });
+}
+function classeCC(v, cod) { return v === null ? "vazio" : "destaque " + (RANK[cod] || ""); }
 
 function filtrados() {
   const termo = normalizar(document.getElementById("busca").value.trim()), dep = document.getElementById("depto").value;
@@ -119,6 +134,7 @@ function filtrados() {
 }
 
 function renderizar() {
+  calcularRank();
   const linhas = filtrados();
   linhas.sort((a, b) => {
     const va = valor(a, ordem.col), vb = valor(b, ordem.col);
@@ -142,7 +158,7 @@ function renderizar() {
       <td>${fmtNum(p.peso_caixa, 2)} kg</td>
       <td>${fmtMoeda(p.preco_quilo)}</td>
       <td><input class="${mudou(p) ? "mudou" : ""}" data-cod="${p.codigo}" inputmode="decimal" placeholder="%" value="${m === null ? "" : fmtNum(m, 2)}" aria-label="Margem ideal de ${p.produto}"> %</td>
-      <td class="${classeCC(v)}" data-cc="${p.codigo}">${textoCC(v)}</td>
+      <td class="${classeCC(v, p.codigo)}" data-cc="${p.codigo}">${textoCC(v)}</td>
     </tr>`;
     }).join("");
   }).join("");
@@ -160,7 +176,9 @@ document.getElementById("corpo").addEventListener("input", e => {
   if (v === null || v === p0.margem_padrao) delete margens[cod]; else margens[cod] = v;
   salvar(); inp.classList.toggle("mudou", cod in margens);
   const p = DADOS.find(x => String(x.codigo) === cod), td = document.querySelector(`td[data-cc="${cod}"]`), val = cc(p);
-  td.textContent = textoCC(val); td.className = classeCC(val);
+  td.textContent = textoCC(val);
+  calcularRank();  // o ranking do departamento pode mudar
+  document.querySelectorAll("td[data-cc]").forEach(t => { const q = DADOS.find(x => String(x.codigo) === t.dataset.cc); t.className = classeCC(cc(q), q.codigo); });
 });
 document.getElementById("busca").addEventListener("input", renderizar);
 (() => { const sel = document.getElementById("depto"), tem = new Set(DADOS.map(p => p.categoria));
