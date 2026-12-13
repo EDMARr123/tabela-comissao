@@ -98,7 +98,11 @@ def gerar_html(d):
   .item .sec {{ font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); letter-spacing: .04em; }}
   .item .nome {{ font-size: 14px; font-weight: 700; }}
   .item .val {{ font-size: 15px; font-weight: 800; color: var(--good); white-space: nowrap; }}
-  .item .btn {{ padding: 6px 10px; font-size: 12px; }}
+  .lado {{ display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }}
+  .setas {{ display: flex; align-items: center; gap: 6px; }}
+  .seta-btn {{ padding: 6px 12px; font-size: 15px; line-height: 1; }}
+  .seta-btn:disabled {{ opacity: .35; cursor: default; }}
+  .pos {{ font-size: 12px; font-weight: 700; color: var(--ink-faint); min-width: 34px; text-align: center; }}
   .total {{ display: flex; justify-content: space-between; align-items: center; background: #17325C; color: #fff; border-radius: 10px;
     padding: 12px 14px; font-weight: 800; font-size: 16px; }}
   .combo-acoes {{ display: flex; gap: 8px; margin-top: 10px; }}
@@ -255,7 +259,7 @@ document.querySelectorAll("thead th").forEach(th => {{
   }});
 }});
 /* 13/12 (Edmar): combo. O supervisor toca nas seções e a página sugere, de cada uma, o produto que mais deixa conta
-   corrente (com a margem atual). "Outro" troca pelo próximo melhor da mesma seção. */
+   corrente (com a margem atual). As setas ◀ ▶ andam pelos produtos da seção (do melhor para o pior). */
 let combo = [];  // [{{ dep, idx }}] na ordem em que as seções foram escolhidas
 function melhores(dep) {{
   return DADOS.filter(p => p.categoria === dep && cc(p) !== null).sort((a, b) => cc(b) - cc(a));
@@ -267,9 +271,14 @@ function renderizarCombo() {{
   let total = 0;
   const itens = combo.map((c, i) => {{
     const ps = melhores(c.dep); if (!ps.length) return "";
-    const p = ps[c.idx % ps.length], v = cc(p); total += v;
+    c.idx = Math.min(Math.max(c.idx, 0), ps.length - 1);
+    const p = ps[c.idx], v = cc(p); total += v;
+    const setas = ps.length > 1 ? `<div class="setas">
+        <button class="btn seta-btn" type="button" data-passo="-1" data-i="${{i}}" ${{c.idx === 0 ? "disabled" : ""}} aria-label="Produto anterior">◀</button>
+        <span class="pos">${{c.idx + 1}}/${{ps.length}}</span>
+        <button class="btn seta-btn" type="button" data-passo="1" data-i="${{i}}" ${{c.idx === ps.length - 1 ? "disabled" : ""}} aria-label="Próximo produto">▶</button></div>` : "";
     return `<div class="item"><div class="info"><div class="sec">${{c.dep}}</div><div class="nome">${{p.codigo}} · ${{p.produto}}</div></div>
-      <div class="val">${{fmtMoeda(v)}}</div>${{ps.length > 1 ? `<button class="btn" type="button" data-outro="${{i}}">Outro</button>` : ""}}</div>`;
+      <div class="lado"><div class="val">${{fmtMoeda(v)}}</div>${{setas}}</div></div>`;
   }}).join("");
   el.innerHTML = itens + `<div class="total"><span>Conta corrente do combo</span><span>${{fmtMoeda(total)}}</span></div>
     <div class="combo-acoes"><button class="btn" type="button" id="limpar-combo">Limpar combo</button></div>`;
@@ -286,8 +295,8 @@ function renderizarCombo() {{
     box.append(b);
   }});
   document.getElementById("combo-lista").addEventListener("click", e => {{
-    const o = e.target.closest("[data-outro]");
-    if (o) {{ combo[+o.dataset.outro].idx++; renderizarCombo(); return; }}
+    const o = e.target.closest("[data-passo]");
+    if (o) {{ combo[+o.dataset.i].idx += +o.dataset.passo; renderizarCombo(); return; }}
     if (e.target.id === "limpar-combo") {{ combo = []; renderizarCombo(); }}
   }});
 }})();
