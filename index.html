@@ -68,6 +68,11 @@
   .item .sec { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); letter-spacing: .04em; }
   .item .nome { font-size: 14px; font-weight: 700; }
   .item .val { font-size: 15px; font-weight: 800; color: var(--good); white-space: nowrap; }
+  .cod-input { width: 118px; margin-left: 6px; font: inherit; font-size: 13px; font-weight: 700; text-transform: none;
+    letter-spacing: 0; color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; background: #FFFBEA; }
+  .cod-input:focus { outline: none; border-color: var(--accent); }
+  .cod-input.erro { border-color: var(--bad); }
+  .cod-erro { color: var(--bad); font-size: 12px; font-weight: 700; margin-top: 2px; }
   .lado { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
   .setas { display: flex; align-items: center; gap: 6px; }
   .seta-btn { padding: 6px 12px; font-size: 15px; line-height: 1; }
@@ -117,7 +122,7 @@
     </table>
   </div>
 
-  <footer>Preço do quilo: 1ª faixa (Valor 1) do Relatório de Preço por Produto/Região · Goiás Capital · emitido em 05/12/2026 · gerado em 13/12/2026 16:59</footer>
+  <footer>Preço do quilo: 1ª faixa (Valor 1) do Relatório de Preço por Produto/Região · Goiás Capital · emitido em 05/12/2026 · gerado em 13/12/2026 17:27</footer>
 </div>
 
 <script>
@@ -247,7 +252,7 @@ function renderizarCombo() {
         <button class="btn seta-btn" type="button" data-passo="-1" data-i="${i}" ${c.idx === 0 ? "disabled" : ""} aria-label="Produto anterior">◀</button>
         <span class="pos">${c.idx + 1}/${ps.length}</span>
         <button class="btn seta-btn" type="button" data-passo="1" data-i="${i}" ${c.idx === ps.length - 1 ? "disabled" : ""} aria-label="Próximo produto">▶</button></div>` : "";
-    return `<div class="item"><div class="info"><div class="sec">${c.dep}</div><div class="nome">${p.codigo} · ${p.produto}</div></div>
+    return `<div class="item"><div class="info"><div class="sec">${c.dep} <input class="cod-input${c.erro ? " erro" : ""}" data-cod-i="${i}" inputmode="numeric" placeholder="Digitar cód." value="${c.digitado || ""}" aria-label="Digitar código do produto de ${c.dep}"></div>${c.erro ? `<div class="cod-erro">${c.erro}</div>` : ""}<div class="nome">${p.codigo} · ${p.produto}</div></div>
       <div class="lado"><div class="val">${fmtMoeda(v)}</div>${setas}</div></div>`;
   }).join("");
   el.innerHTML = itens + `<div class="total"><span>Conta corrente do combo</span><span>${fmtMoeda(total)}</span></div>
@@ -266,9 +271,33 @@ function renderizarCombo() {
   });
   document.getElementById("combo-lista").addEventListener("click", e => {
     const o = e.target.closest("[data-passo]");
-    if (o) { combo[+o.dataset.i].idx += +o.dataset.passo; renderizarCombo(); return; }
+    if (o) { const c = combo[+o.dataset.i]; c.idx += +o.dataset.passo; c.digitado = ""; c.erro = ""; c.idx0 = undefined; renderizarCombo(); return; }
     if (e.target.id === "limpar-combo") { combo = []; renderizarCombo(); }
   });
+  // 13/12 (Edmar): digitar o código do produto escolhe ele direto na seção
+  function aplicarCodigo(e, final) {
+    const inp = e.target.closest("[data-cod-i]"); if (!inp) return;
+    const i = +inp.dataset.codI, c = combo[i], cod = inp.value.replace(/\D/g, "");
+    if (!c.digitado && cod) c.idx0 = c.idx;      // guarda o produto de antes de digitar
+    c.digitado = cod; c.erro = "";
+    if (typeof c.idx0 === "number") c.idx = c.idx0;
+    if (cod) {
+      const ps = melhores(c.dep), k = ps.findIndex(p => String(p.codigo) === cod);
+      // enquanto digita, só pula se nenhum código maior começa com o que já foi digitado (ex.: 37 x 37544)
+      const temMaior = DADOS.some(p => String(p.codigo).length > cod.length && String(p.codigo).startsWith(cod));
+      if (k >= 0 && (final || !temMaior)) c.idx = k;
+      else if (cod.length >= 4) {
+        const outro = DADOS.find(p => String(p.codigo) === cod);
+        if (outro && outro.categoria !== c.dep) c.erro = `Código ${cod} é de ${outro.categoria}`;
+        else if (!DADOS.some(p => String(p.codigo).startsWith(cod))) c.erro = `Código ${cod} não encontrado`;
+      }
+    }
+    renderizarCombo();
+    const novo = document.querySelector(`[data-cod-i="${i}"]`);
+    if (novo && !final) { novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length); }
+  }
+  document.getElementById("combo-lista").addEventListener("input", e => aplicarCodigo(e, false));
+  document.getElementById("combo-lista").addEventListener("keydown", e => { if (e.key === "Enter") { aplicarCodigo(e, true); e.target.blur && e.target.blur(); } });
 })();
 renderizarCombo();
 renderizar();
