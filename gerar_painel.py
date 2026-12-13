@@ -85,6 +85,24 @@ def gerar_html(d):
   footer {{ text-align: center; margin-top: 24px; font-size: 11.5px; color: var(--ink-faint); }}
   .aviso {{ background: #FFF6E5; border: 1px solid #F0C766; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
     font-size: 13.5px; font-weight: 700; color: var(--warn); }}
+  .combo {{ border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; background: #F7F9FE; }}
+  .combo h2 {{ margin: 0 0 10px; font-size: 17px; font-weight: 800; }}
+  .chips {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+  .chip {{ font: inherit; font-size: 14px; font-weight: 700; border: 1.5px solid #17325C; color: #17325C; background: #fff;
+    border-radius: 999px; padding: 8px 14px; cursor: pointer; }}
+  .chip.on {{ background: #17325C; color: #fff; }}
+  .combo-lista {{ margin-top: 12px; }}
+  .item {{ display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 8px; }}
+  .item .info {{ flex: 1; min-width: 0; }}
+  .item .sec {{ font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); letter-spacing: .04em; }}
+  .item .nome {{ font-size: 14px; font-weight: 700; }}
+  .item .val {{ font-size: 15px; font-weight: 800; color: var(--good); white-space: nowrap; }}
+  .item .btn {{ padding: 6px 10px; font-size: 12px; }}
+  .total {{ display: flex; justify-content: space-between; align-items: center; background: #17325C; color: #fff; border-radius: 10px;
+    padding: 12px 14px; font-weight: 800; font-size: 16px; }}
+  .combo-acoes {{ display: flex; gap: 8px; margin-top: 10px; }}
+  .dica {{ color: var(--ink-faint); font-size: 13px; font-weight: 600; margin-top: 10px; }}
 </style>
 </head>
 <body>
@@ -93,6 +111,12 @@ def gerar_html(d):
     <h1>Tabela Conta Corrente</h1>
   </header>
 
+
+  <section class="combo" id="combo">
+    <h2>Montar combo</h2>
+    <div class="chips" id="chips"></div>
+    <div class="combo-lista" id="combo-lista"></div>
+  </section>
 
   <div class="barra">
     <select id="depto" aria-label="Departamento"><option value="">Todos os departamentos</option></select>
@@ -163,6 +187,7 @@ function filtrados() {{
 
 function renderizar() {{
   calcularRank();
+  if (typeof renderizarCombo === "function" && document.getElementById("chips").children.length) renderizarCombo();
   const linhas = filtrados();
   linhas.sort((a, b) => {{
     const va = valor(a, ordem.col), vb = valor(b, ordem.col);
@@ -206,6 +231,7 @@ document.getElementById("corpo").addEventListener("input", e => {{
   const p = DADOS.find(x => String(x.codigo) === cod), td = document.querySelector(`td[data-cc="${{cod}}"]`), val = cc(p);
   td.textContent = textoCC(val);
   calcularRank();  // o ranking do departamento pode mudar
+  renderizarCombo();
   document.querySelectorAll("td[data-cc]").forEach(t => {{ const q = DADOS.find(x => String(x.codigo) === t.dataset.cc); t.className = classeCC(cc(q), q.codigo); }});
 }});
 document.getElementById("busca").addEventListener("input", renderizar);
@@ -228,6 +254,44 @@ document.querySelectorAll("thead th").forEach(th => {{
     renderizar();
   }});
 }});
+/* 13/12 (Edmar): combo. O supervisor toca nas seções e a página sugere, de cada uma, o produto que mais deixa conta
+   corrente (com a margem atual). "Outro" troca pelo próximo melhor da mesma seção. */
+let combo = [];  // [{{ dep, idx }}] na ordem em que as seções foram escolhidas
+function melhores(dep) {{
+  return DADOS.filter(p => p.categoria === dep && cc(p) !== null).sort((a, b) => cc(b) - cc(a));
+}}
+function renderizarCombo() {{
+  document.querySelectorAll(".chip").forEach(b => b.classList.toggle("on", combo.some(c => c.dep === b.dataset.dep)));
+  const el = document.getElementById("combo-lista");
+  if (!combo.length) {{ el.innerHTML = '<div class="dica">Toque nas seções para montar o combo.</div>'; return; }}
+  let total = 0;
+  const itens = combo.map((c, i) => {{
+    const ps = melhores(c.dep); if (!ps.length) return "";
+    const p = ps[c.idx % ps.length], v = cc(p); total += v;
+    return `<div class="item"><div class="info"><div class="sec">${{c.dep}}</div><div class="nome">${{p.codigo}} · ${{p.produto}}</div></div>
+      <div class="val">${{fmtMoeda(v)}}</div>${{ps.length > 1 ? `<button class="btn" type="button" data-outro="${{i}}">Outro</button>` : ""}}</div>`;
+  }}).join("");
+  el.innerHTML = itens + `<div class="total"><span>Conta corrente do combo</span><span>${{fmtMoeda(total)}}</span></div>
+    <div class="combo-acoes"><button class="btn" type="button" id="limpar-combo">Limpar combo</button></div>`;
+}}
+(() => {{
+  const tem = new Set(DADOS.filter(p => cc(p) !== null).map(p => p.categoria)), box = document.getElementById("chips");
+  ORDEM_DEPTOS.filter(n => tem.has(n)).forEach(n => {{
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.dataset.dep = n; b.textContent = n;
+    b.addEventListener("click", () => {{
+      const k = combo.findIndex(c => c.dep === n);
+      if (k >= 0) combo.splice(k, 1); else combo.push({{ dep: n, idx: 0 }});
+      renderizarCombo();
+    }});
+    box.append(b);
+  }});
+  document.getElementById("combo-lista").addEventListener("click", e => {{
+    const o = e.target.closest("[data-outro]");
+    if (o) {{ combo[+o.dataset.outro].idx++; renderizarCombo(); return; }}
+    if (e.target.id === "limpar-combo") {{ combo = []; renderizarCombo(); }}
+  }});
+}})();
+renderizarCombo();
 renderizar();
 </script>
 </body>
