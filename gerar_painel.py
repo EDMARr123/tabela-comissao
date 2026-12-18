@@ -23,7 +23,7 @@ SAIDAS = [os.path.join(PASTA_BASE, "painel.html"), os.path.join(PASTA_BASE, "ind
 def gerar_html(d):
     gerado = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
     for p in d["produtos"]:  # margem estimada por categoria (o supervisor pode trocar)
-        p["categoria"] = categorias.categoria(p["produto"], p["codigo"])
+        p["categoria"] = categorias.categoria(p["produto"])
         p["margem_padrao"] = categorias.margem(p["categoria"])
     dados_json = json.dumps(d["produtos"], ensure_ascii=False)
     fonte = f'Preço do quilo: 1ª faixa ({d["faixa"]}) do Relatório de Preço por Produto/Região · {d["regiao"]} · emitido em {d["emitido"]}'
@@ -161,7 +161,7 @@ const CHAVE = "tabela-cc:margens:v2";  // só as margens que o supervisor trocou
 let margens = {{}};
 try {{ margens = JSON.parse(localStorage.getItem(CHAVE) || "{{}}") || {{}}; }} catch (e) {{ margens = {{}}; }}
 /* 05/12 (Edmar): separado por departamento; dentro de cada um, da maior conta corrente para a menor */
-const ORDEM_DEPTOS = {json.dumps(categorias.ORDEM + ["Outros"], ensure_ascii=False)};
+const ORDEM_DEPTOS = ["Corte de frango", "Industrializado", "Suíno", "Bovino", "Batata", "Laticínios", "Vegetais e alho", "Pururuca", "Outros"];
 let ordem = {{ col: "cc_caixa", dir: -1 }};  // dentro de cada departamento: maior conta corrente primeiro
 
 function fmtNum(v, c) {{ return Number(v).toLocaleString("pt-BR", {{ minimumFractionDigits: c, maximumFractionDigits: c }}); }}
